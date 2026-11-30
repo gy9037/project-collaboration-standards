@@ -102,14 +102,44 @@ exit $status
 { "action": "shell", "resource": "git push *--force*", "effect": "deny" },
 { "action": "shell", "resource": "git push -f*", "effect": "deny" },
 { "action": "shell", "resource": "git push * -f*", "effect": "deny" },
-{ "action": "shell", "resource": "git push *+*", "effect": "deny" },
+{ "action": "shell", "resource": "git push +*", "effect": "deny" },
+{ "action": "shell", "resource": "git push * +*", "effect": "deny" },
 { "action": "shell", "resource": "git push *--no-verify*", "effect": "deny" },
 { "action": "shell", "resource": "*COLLAB_ALLOW_PROTECTED_PUSH*", "effect": "deny" },
 { "action": "shell", "resource": "*core.hooksPath*", "effect": "deny" },
 { "action": "edit", "resource": "*.git/hooks/*", "effect": "deny" }
 ```
 
-master 分支的项目把 `main` 换成 `master` 再加一组。其他工具（Claude Code、Codex 等）按各自的权限配置写同等规则。规则按命令文本匹配，拦不住「在 main 上直接 `git push`」这类不带分支名的写法，hook 是主防线，两层都要装。配置后在执行环境里试跑 `git push --no-verify --dry-run origin HEAD:main`，确认被拒绝。
+`+refspec` 只按「以 `+` 开头的参数」拦（`git push +*`、`git push * +*`），不写 `git push *+*`：后者会误拦分支名或参数值里带 `+` 的正常推送。master 分支的项目把 `main` 换成 `master` 再加一组。其他工具（Claude Code 等）按各自的权限配置写同等规则。规则按命令文本匹配，拦不住「在 main 上直接 `git push`」这类不带分支名的写法，hook 是主防线，两层都要装。配置后在执行环境里试跑 `git push --no-verify --dry-run origin HEAD:main`，确认被拒绝。
+
+Codex 写在 `~/.codex/rules/` 下单独的 `.rules` 文件（如 `collab-guard.rules`），重启会话后生效。多条规则命中时取最严（forbidden > prompt > allow），可压过已有的整体放行规则。规则按参数前缀逐个匹配，参数位置不同要分别写；`bash -lc '... && git push ...'` 这类包在 shell 里的写法匹配不上：
+
+```python
+GIT = ["git", "/usr/bin/git", "/opt/homebrew/bin/git"]
+GH = ["gh", "/opt/homebrew/bin/gh", "/usr/local/bin/gh"]
+PROTECTED = ["main", "refs/heads/main", "HEAD:main", "HEAD:refs/heads/main", ":main", ":refs/heads/main",
+             "master", "refs/heads/master", "HEAD:master", "HEAD:refs/heads/master", ":master", ":refs/heads/master"]
+PUSH_OPTS = ["-u", "--set-upstream", "--delete", "-d", "--dry-run", "-n", "-v", "-q", "--tags", "--atomic"]
+FORCE = ["--force", "-f", "--force-with-lease", "--force-if-includes", "--mirror", "--no-verify"]
+NO_PUSH = "main/master 只能通过 PR 合并；强推、+refspec、跳过 hook 一律禁止。改走任务分支和 PR。"
+
+prefix_rule(pattern = [GIT, "push", "origin", PROTECTED], decision = "forbidden", justification = NO_PUSH,
+    match = ["git push origin main"], not_match = ["git push origin feat/x"])
+prefix_rule(pattern = [GIT, "push", PUSH_OPTS, "origin", PROTECTED], decision = "forbidden", justification = NO_PUSH)
+prefix_rule(pattern = [GIT, "push", "origin", PUSH_OPTS, PROTECTED], decision = "forbidden", justification = NO_PUSH)
+prefix_rule(pattern = [GIT, "push", FORCE], decision = "forbidden", justification = NO_PUSH,
+    match = ["git push --no-verify origin feat/x"])
+prefix_rule(pattern = [GIT, "push", "origin", FORCE], decision = "forbidden", justification = NO_PUSH)
+prefix_rule(pattern = [GIT, "push", PUSH_OPTS, FORCE], decision = "forbidden", justification = NO_PUSH)
+prefix_rule(pattern = [GIT, "push", "origin", ["+main", "+master", "+HEAD", "+HEAD:main", "+HEAD:master"]],
+    decision = "forbidden", justification = NO_PUSH)
+prefix_rule(pattern = [GH, "pr", "merge", "--admin"], decision = "forbidden", justification = "禁止用 --admin 绕过保护合并。")
+prefix_rule(pattern = [GIT, "config", ["core.hooksPath", "--global", "--local", "--unset", "--replace-all"]],
+    decision = "forbidden", justification = "禁止修改 git hook 配置；确需修改交给用户。")
+prefix_rule(pattern = [GIT, "-c"], decision = "prompt", justification = "git -c 可临时改 core.hooksPath 跳过 hook，需用户确认。")
+```
+
+验证：`codex execpolicy check --rules <文件> -- git push origin main` 应输出 forbidden；规则里的 `match` / `not_match` 在加载时自检，写错会直接报错。
 
 **3. 可选：平台分支保护。** 公开仓库或付费账号可额外开启。这是平台权限变更（规范第 6 条第 3 项），先取得用户审批：
 
