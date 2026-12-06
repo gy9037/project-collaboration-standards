@@ -17,6 +17,17 @@
 | 发现流程问题、整理反馈、修改规范或 skill、发布新版本 | [collab-standard-maintenance](collab-standard-maintenance/SKILL.md) |
 | 要把某项工作做成自动化 | [collab-automation](collab-automation/SKILL.md) |
 
+## 统筹工作流审阅入口
+
+| 工作流 | 操作入口 | 交给下一环节的证据 |
+|---|---|---|
+| 排队与依赖 | [Issue](collab-issue/SKILL.md)、[派工](collab-assignment/SKILL.md) | 可开工判定；受阻项的上游、负责人和解除条件 |
+| 派工与接手 | [派工步骤 5](collab-assignment/SKILL.md) | 本轮投递、接手回执、首项开工证据 |
+| 执行与交付 | [执行者交付步骤](collab-handoff/delivery.md) | 固定版本、可读产物、验收者 |
+| 验收与返工 | [验收](collab-verification/SKILL.md) | 逐项结论；通过送收尾，返工核对接手 |
+| 关单与解锁 | [关单步骤](collab-merge/closeout.md) | GitHub 关闭回读与下游重判结果 |
+| 停滞监督与求助 | [监督步骤](collab-assignment/supervision.md)、[自动化接入](collab-automation/SKILL.md) | 查到的断点、已执行的恢复动作、下一责任人 |
+
 ## 安装
 
 单独 clone 一份本仓库，只用于同步：停在 main，只执行 `git pull`，不在里面修改。在这个 clone 根目录把 `skills/<name>` 链接到所用工具的 skill 目录，例如：
